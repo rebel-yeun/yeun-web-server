@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>워크로드 실행 시스템</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 10px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 1600px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            height: auto;
+            max-height: 100vh;
+        }
+
+        /* 헤더 */
+        .header {
+            padding: 20px;
+            border-bottom: 1px solid #e0e0e0;
+            background: #f8f9fa;
+        }
+
+        .header h1 {
+            color: #333;
+            font-size: 24px;
+            margin-bottom: 10px;
+        }
+
+        /* 상단: 시스템 정보 */
+        .system-header {
+            padding: 15px 20px;
+            background: #f0f2f5;
+            border-bottom: 1px solid #e0e0e0;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+        }
+
+        .metric-card {
+            background: white;
+            border-radius: 8px;
+            padding: 12px;
+            border-left: 4px solid #667eea;
+        }
+
+        .metric-card h3 {
+            font-size: 12px;
+            color: #999;
+            text-transform: uppercase;
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+
+        .metric-value {
+            font-size: 24px;
+            color: #333;
+            font-weight: 700;
+            margin-bottom: 5px;
+        }
+
+        .metric-bar {
+            width: 100%;
+            height: 6px;
+            background: #e0e0e0;
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .metric-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+
+        /* 중단: 메인 콘텐츠 */
+        .main-content {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        .left-panel {
+            width: 30%;
+            border-right: 1px solid #e0e0e0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .workload-header {
+            padding: 15px;
+            background: #f8f9fa;
+            border-bottom: 1px solid #e0e0e0;
+        }
+
+        .workload-header h2 {
+            font-size: 14px;
+            color: #333;
+            font-weight: 600;
+        }
+
+        .workload-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+        }
+
+        .workload-item {
+            padding: 10px;
+            background: white;
+            border: 2px solid #e0e0e0;
+            border-radius: 6px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 13px;
+            word-break: break-all;
+        }
+
+        .workload-item:hover {
+            border-color: #667eea;
+            background: #f0f0ff;
+        }
+
+        .workload-item.selected {
+            border-color: #667eea;
+            background: #e8ebff;
+            font-weight: 600;
+            color: #667eea;
+        }
+
+        .right-panel {
+            width: 70%;
+            display: flex;
+            flex-direction: column;
+            padding: 15px;
+            overflow: auto;
+        }
+
+        .control-section {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            border: 1px solid #e0e0e0;
+        }
+
+        .control-section h3 {
+            font-size: 13px;
+            color: #333;
+            margin-bottom: 12px;
+            font-weight: 600;
+        }
+
+        .control-group {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .control-group label {
+            font-size: 13px;
+            color: #666;
+            font-weight: 500;
+        }
+
+        .control-group input {
+            padding: 8px 10px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 13px;
+            width: 80px;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 8px;
+        }
+
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-run {
+            background: #4CAF50;
+            color: white;
+        }
+
+        .btn-run:hover:not(:disabled) {
+            background: #45a049;
+        }
+
+        .btn-run:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .btn-cancel {
+            background: #f44336;
+            color: white;
+        }
+
+        .btn-cancel:hover:not(:disabled) {
+            background: #da190b;
+        }
+
+        .btn-cancel:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .progress-section {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #e0e0e0;
+            flex: 1;
+            overflow-y: auto;
+        }
+
+        .progress-section h3 {
+            font-size: 13px;
+            color: #333;
+            margin-bottom: 12px;
+            font-weight: 600;
+        }
+
+        .progress-display {
+            background: white;
+            padding: 15px;
+            border-radius: 6px;
+            border: 1px solid #e0e0e0;
+            min-height: 100px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #999;
+            text-align: center;
+        }
+
+        .progress-content {
+            width: 100%;
+        }
+
+        .progress-stage {
+            font-size: 14px;
+            color: #667eea;
+            margin-bottom: 12px;
+            font-weight: 600;
+        }
+
+        .progress-bar {
+            background: #e0e0e0;
+            height: 6px;
+            border-radius: 3px;
+            overflow: hidden;
+            margin-bottom: 8px;
+        }
+
+        .progress-bar-fill {
+            background: #667eea;
+            height: 100%;
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+
+        .progress-text {
+            font-size: 12px;
+            color: #666;
+        }
+
+        .result-box {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            border-radius: 6px;
+            padding: 10px;
+            color: #155724;
+            margin-top: 8px;
+            font-size: 12px;
+            max-height: 150px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+
+        .result-box.error {
+            background: #f8d7da;
+            border-color: #f5c6cb;
+            color: #721c24;
+        }
+
+        .live-log-box {
+            margin-top: 10px;
+            background: #0f172a;
+            color: #d1d5db;
+            border-radius: 6px;
+            border: 1px solid #1f2937;
+            padding: 10px;
+            max-height: 220px;
+            overflow-y: auto;
+            font-size: 12px;
+            line-height: 1.45;
+            white-space: pre-wrap;
+            word-break: break-word;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+        }
+
+        /* 하단: 그래프 */
+
+
+        .spinner {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border: 2px solid #667eea;
+            border-top: 2px solid transparent;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-right: 6px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .empty-state {
+            color: #999;
+            text-align: center;
+            padding: 15px;
+        }
+
+        .empty-state-icon {
+            font-size: 36px;
+            margin-bottom: 8px;
+        }
+
+        @media (max-width: 1024px) {
+            .graphs-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            .system-header {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        @media (max-width: 768px) {
+            .main-content {
+                flex-direction: column;
+            }
+
+            .left-panel {
+                width: 100%;
+                max-height: 250px;
+            }
+
+            .right-panel {
+                width: 100%;
+            }
+
+            .graphs-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 헤더 -->
+        <div class="header">
+            <h1>📋 워크로드 실행 시스템</h1>
+            <p style="color: #999; font-size: 13px;">시스템 모니터링 & 워크로드 실행 통합 대시보드</p>
+        </div>
+
+        <!-- 상단: 시스템 정보 -->
+        <div class="system-header">
+            <div class="metric-card">
+                <h3>온도</h3>
+                <div class="metric-value"><span id="temp-value">0</span>°C</div>
+                <div class="metric-bar">
+                    <div class="metric-bar-fill" id="temp-bar"></div>
+                </div>
+            </div>
+            <div class="metric-card">
+                <h3>전력</h3>
+                <div class="metric-value"><span id="power-value">0</span>W</div>
+                <div class="metric-bar">
+                    <div class="metric-bar-fill" id="power-bar"></div>
+                </div>
+            </div>
+            <div class="metric-card">
+                <h3>메모리</h3>
+                <div class="metric-value"><span id="mem-value">0</span>GB</div>
+                <div class="metric-bar">
+                    <div class="metric-bar-fill" id="mem-bar"></div>
+                </div>
+            </div>
+            <div class="metric-card">
+                <h3>유틸</h3>
+                <div class="metric-value"><span id="util-value">0</span>%</div>
+                <div class="metric-bar">
+                    <div class="metric-bar-fill" id="util-bar"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 중단: 메인 콘텐츠 -->
+        <div class="main-content">
+            <!-- 왼쪽: 워크로드 리스트 -->
+            <div class="left-panel">
+                <div class="workload-header">
+                    <h2>📦 워크로드</h2>
+                </div>
+                <div class="workload-list" id="workload-list">
+                    <div class="empty-state">
+                        <div class="empty-state-icon">⏳</div>
+                        <p>로드 중...</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 오른쪽: 제어 및 진행 -->
+            <div class="right-panel">
+                <!-- 제어 섹션 -->
+                <div class="control-section">
+                    <h3>▶️ 실행 설정</h3>
+                    <div class="control-group" style="margin-bottom: 10px;">
+                        <label for="workload-folder">워크로드 폴더:</label>
+                        <select id="workload-folder" onchange="onWorkloadFolderChange()" style="padding: 8px 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 13px; min-width: 200px;">
+                            <option value="">로딩 중...</option>
+                        </select>
+                    </div>
+                    <div class="control-group">
+                        <label for="exec-time">시간(초):</label>
+                        <input type="number" id="exec-time" value="10" min="1" max="3600">
+                        <div class="button-group">
+                            <button class="btn btn-run" id="btn-run" onclick="runWorkload()" disabled>
+                                Run
+                            </button>
+                            <button class="btn btn-cancel" id="btn-cancel" onclick="cancelWorkload()" disabled>
+                                Cancel
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 진행 섹션 -->
+                <div class="progress-section">
+                    <h3>▶️ 진행 상황</h3>
+                    <div class="progress-display" id="progress-display">
+                        <div class="empty-state">
+                            <div class="empty-state-icon">⏸️</div>
+                            <p>워크로드를 선택 후 Run</p>
+                        </div>
+                    </div>
+                    <div class="live-log-box" id="live-log-box"></div>
+                </div>
+            </div>
+        </div>
+
+
+    </div>
+
+    <script>
+        let currentJob = null;
+        let selectedWorkload = null;
+        let selectedWorkloadFolder = null;
+        let pollInterval = null;
+        let sysInfoInterval = null;
+        let logOffset = 0;
+
+        // 페이지 로드
+        document.addEventListener('DOMContentLoaded', () => {
+            loadWorkloadFolders();
+            startSystemMonitoring();
+        });
+
+        // ============ 시스템 모니터링 ============
+        function startSystemMonitoring() {
+            updateSystemInfo();
+            sysInfoInterval = setInterval(updateSystemInfo, 1000);
+        }
+
+        async function updateSystemInfo() {
+            try {
+                const response = await fetch('/api/system-info');
+                const data = await response.json();
+
+                if (data.success && data.devices.length > 0) {
+                    const device = data.devices[0];
+
+                    // 메트릭 업데이트
+                    const temp = device.temperature;
+                    const power = device.power;
+                    const memUsed = device.memory.used;
+                    const memTotal = device.memory.total;
+                    const util = device.util;
+
+                    // UI 업데이트
+                    document.getElementById('temp-value').textContent = temp;
+                    document.getElementById('power-value').textContent = power;
+                    document.getElementById('mem-value').textContent = memUsed.toFixed(1);
+                    document.getElementById('util-value').textContent = util.toFixed(1);
+
+                    // 프로그레스 바
+                    document.getElementById('temp-bar').style.width = Math.min((temp / 80) * 100, 100) + '%';
+                    document.getElementById('power-bar').style.width = Math.min((power / 400) * 100, 100) + '%';
+                    document.getElementById('mem-bar').style.width = (memUsed / memTotal * 100) + '%';
+                    document.getElementById('util-bar').style.width = util + '%';
+
+
+                }
+            } catch (error) {
+                console.error('Error:', error);
+            }
+        }
+
+        // ============ 워크로드 관리 ============
+        async function loadWorkloadFolders() {
+            try {
+                const response = await fetch('/api/workload-folders');
+                const data = await response.json();
+
+                if (data.success) {
+                    const select = document.getElementById('workload-folder');
+                    select.innerHTML = '';
+
+                    data.folders.forEach(folder => {
+                        const option = document.createElement('option');
+                        option.value = folder;
+                        option.textContent = folder;
+                        if (folder === data.default) {
+                            option.selected = true;
+                            selectedWorkloadFolder = folder;
+                        }
+                        select.appendChild(option);
+                    });
+
+                    // 기본 폴더로 워크로드 로드
+                    loadWorkloads();
+                }
+            } catch (error) {
+                console.error('Error loading workload folders:', error);
+            }
+        }
+
+        function onWorkloadFolderChange() {
+            const select = document.getElementById('workload-folder');
+            selectedWorkloadFolder = select.value;
+            selectedWorkload = null;
+            document.querySelectorAll('.workload-item').forEach(el => el.classList.remove('selected'));
+            document.getElementById('btn-run').disabled = true;
+            loadWorkloads();
+        }
+
+        async function loadWorkloads() {
+            try {
+                const url = selectedWorkloadFolder ? `/api/workloads?workload_dir=${encodeURIComponent(selectedWorkloadFolder)}` : '/api/workloads';
+                const response = await fetch(url);
+                const data = await response.json();
+
+                if (data.success) {
+                    const listContainer = document.getElementById('workload-list');
+
+                    if (data.workloads.length === 0) {
+                        listContainer.innerHTML = '<div class="empty-state"><p>워크로드 없음</p></div>';
+                    } else {
+                        listContainer.innerHTML = data.workloads
+                            .map(workload => {
+                                const isScript = workload.endsWith('.sh');
+                                const icon = isScript ? '⚙️ [GROUP]' : '📂 [BIN]';
+                                return `
+                                <div class="workload-item" onclick="selectWorkload('${workload}', this)">
+                                    ${icon} ${workload}
+                                </div>
+                            `;
+                            })
+                            .join('');
+                    }
+                }
+            } catch (error) {
+                console.error('Error:', error);
+            }
+        }
+
+        function selectWorkload(workload, element) {
+            document.querySelectorAll('.workload-item').forEach(el => el.classList.remove('selected'));
+            element.classList.add('selected');
+            selectedWorkload = workload;
+            document.getElementById('btn-run').disabled = false;
+        }
+
+        async function runWorkload() {
+            if (!selectedWorkload) {
+                alert('워크로드를 선택하세요');
+                return;
+            }
+
+            if (!selectedWorkloadFolder) {
+                alert('워크로드 폴더를 선택하세요');
+                return;
+            }
+
+            const execTime = parseInt(document.getElementById('exec-time').value);
+
+            if (isNaN(execTime) || execTime <= 0) {
+                alert('유효한 시간을 입력하세요');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/run', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        workload: selectedWorkload, 
+                        exec_time: execTime,
+                        workload_dir: selectedWorkloadFolder
+                    })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    currentJob = data.job_id;
+                    document.getElementById('btn-run').disabled = true;
+                    document.getElementById('btn-cancel').disabled = false;
+                    startProgressMonitoring(currentJob, execTime);
+                } else {
+                    alert('실행 실패: ' + data.error);
+                }
+            } catch (error) {
+                alert('오류: ' + error.message);
+            }
+        }
+
+        async function startProgressMonitoring(jobId, execTime) {
+            const progressDisplay = document.getElementById('progress-display');
+            const logBox = document.getElementById('live-log-box');
+            logOffset = 0;
+            logBox.textContent = '[로그 스트리밍 시작]\n';
+
+            progressDisplay.innerHTML = `
+                <div class="progress-content">
+                    <div class="progress-stage">
+                        <span class="spinner"></span>⏳ 준비 중...
+                    </div>
+                </div>
+            `;
+
+            pollInterval = setInterval(async () => {
+                try {
+                    const response = await fetch(`/api/job/${jobId}`);
+                    const data = await response.json();
+
+                    if (data.success) {
+                        const job = data.job;
+                        await appendLiveLogs(jobId);
+                        updateProgressDisplay(job, execTime);
+
+                        if (job.status === 'completed' || job.status === 'error' || job.status === 'cancelled') {
+                            await appendLiveLogs(jobId);
+                            clearInterval(pollInterval);
+                            document.getElementById('btn-run').disabled = false;
+                            document.getElementById('btn-cancel').disabled = true;
+                            currentJob = null;
+                        }
+                    }
+                } catch (error) {
+                    console.error('Error:', error);
+                }
+            }, 500);
+        }
+
+        function updateProgressDisplay(job, execTime) {
+            const progressDisplay = document.getElementById('progress-display');
+            const progress = job.progress;
+
+            if (job.status === 'preparing') {
+                progressDisplay.innerHTML = `
+                    <div class="progress-content">
+                        <div class="progress-stage">
+                            <span class="spinner"></span>⏳ 준비중..... (${progress.elapsed}초)
+                        </div>
+                    </div>
+                `;
+            } else if (job.status === 'running') {
+                const percentage = progress.percentage;
+                const barLength = Math.floor(40 * percentage / 100);
+                const bar = '='.repeat(barLength) + '-'.repeat(40 - barLength);
+
+                progressDisplay.innerHTML = `
+                    <div class="progress-content">
+                        <div class="progress-stage">🔄 실행 중...</div>
+                        <div class="progress-bar">
+                            <div class="progress-bar-fill" style="width: ${percentage}%"></div>
+                        </div>
+                        <div class="progress-text">
+                            [${bar}] ${percentage}% (${progress.elapsed}/${execTime}초)
+                        </div>
+                    </div>
+                `;
+            } else if (job.status === 'completed') {
+                const output = job.result?.output || '';
+                const reportLine = output.split('\n').find(l => l.includes('Report:')) || '완료됨';
+
+                progressDisplay.innerHTML = `
+                    <div class="progress-content">
+                        <div class="progress-stage">✅ 완료!</div>
+                        <div class="result-box">${reportLine}</div>
+                    </div>
+                `;
+            } else if (job.status === 'error') {
+                progressDisplay.innerHTML = `
+                    <div class="progress-content">
+                        <div class="progress-stage">❌ 오류</div>
+                        <div class="result-box error">${job.result?.error || '오류 발생'}</div>
+                    </div>
+                `;
+            }
+        }
+
+        async function appendLiveLogs(jobId) {
+            try {
+                const response = await fetch(`/api/job/${jobId}/logs?offset=${logOffset}`);
+                const data = await response.json();
+
+                if (!data.success) return;
+
+                const logBox = document.getElementById('live-log-box');
+                if (typeof data.logs === 'string' && data.logs.length > 0) {
+                    const nearBottom = logBox.scrollHeight - logBox.scrollTop - logBox.clientHeight < 24;
+                    logBox.textContent += data.logs;
+
+                    const maxChars = 300000;
+                    if (logBox.textContent.length > maxChars) {
+                        logBox.textContent = logBox.textContent.slice(logBox.textContent.length - maxChars);
+                    }
+
+                    if (nearBottom) {
+                        logBox.scrollTop = logBox.scrollHeight;
+                    }
+                }
+
+                if (typeof data.next_offset === 'number') {
+                    logOffset = data.next_offset;
+                }
+            } catch (error) {
+                console.error('Error fetching logs:', error);
+            }
+        }
+
+        async function cancelWorkload() {
+            if (!currentJob) return;
+
+            try {
+                await fetch(`/api/job/${currentJob}/cancel`, { method: 'POST' });
+                clearInterval(pollInterval);
+                document.getElementById('btn-run').disabled = false;
+                document.getElementById('btn-cancel').disabled = true;
+                currentJob = null;
+            } catch (error) {
+                console.error('Error:', error);
+            }
+        }
+    </script>
+</body>
+</html>

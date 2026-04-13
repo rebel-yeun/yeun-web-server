@@ -1,0 +1,11 @@
+__pycache__/
+.venv/
+*.bin
+testvector/
+rebel_serial_tmux/logs/
+rebel_fw/
+VDK_FOR_TGB/
+microsoft.gpg
+*.pyc
+jobs/
+tool/
